@@ -109,9 +109,9 @@ export const Header: React.FC<HeaderProps> = ({
               className="bg-transparent text-xs text-gray-200 outline-none cursor-pointer"
             >
               <option value="en" className="bg-surface text-gray-200">English</option>
-              <option value="hi" className="bg-surface text-gray-200">?????? (Hindi)</option>
-              <option value="kn" className="bg-surface text-gray-200">????? (Kannada)</option>
-              <option value="te" className="bg-surface text-gray-200">?????? (Telugu)</option>
+              <option value="hi" className="bg-surface text-gray-200">हिन्दी (Hindi)</option>
+              <option value="kn" className="bg-surface text-gray-200">ಕನ್ನಡ (Kannada)</option>
+              <option value="te" className="bg-surface text-gray-200">తెలుగు (Telugu)</option>
             </select>
           </div>
         </div>
