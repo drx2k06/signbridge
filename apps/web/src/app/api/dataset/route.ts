@@ -16,7 +16,16 @@ export async function GET() {
   try {
     const dataDir = getDataDir();
     if (!fs.existsSync(dataDir)) {
-      fs.mkdirSync(dataDir, { recursive: true });
+      return NextResponse.json({
+        success: true,
+        dataDir,
+        counts: {},
+        total: 0,
+        genuineHumanCount: 0,
+        syntheticKinematicCount: 0,
+        uniqueSigners: [],
+        provenanceStatus: 'VERIFIED_SIGNER_INDEPENDENT',
+      });
     }
 
     const counts: Record<string, number> = {};
@@ -167,9 +176,15 @@ export async function POST(req: NextRequest) {
       provenance: 'GENUINE_HUMAN_RECORDING',
     });
   } catch (error: any) {
+    const isReadOnly = error?.code === 'EROFS' || error?.code === 'EACCES';
     return NextResponse.json(
-      { success: false, error: error?.message || 'Failed to save sequence' },
-      { status: 500 }
+      {
+        success: false,
+        error: isReadOnly
+          ? 'Dataset storage is read-only in serverless deployment. Use local development mode to record new dataset sequences.'
+          : error?.message || 'Failed to save sequence',
+      },
+      { status: isReadOnly ? 503 : 500 }
     );
   }
 }

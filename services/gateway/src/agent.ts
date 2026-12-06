@@ -14,9 +14,11 @@ export interface AgentInput {
 
 export class ConversationalAgent {
   private apiKey?: string;
+  private modelName: string;
 
   constructor() {
     this.apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
+    this.modelName = process.env.GEMINI_MODEL || 'gemini-2.0-flash';
   }
 
   async processMessage(input: AgentInput): Promise<AgentResponseEvent> {
@@ -86,7 +88,7 @@ Format your output strictly as a JSON object:
   "suggestedQuickReplies": ["...", "..."]
 }`;
 
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${this.apiKey}`;
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${this.modelName}:generateContent?key=${this.apiKey}`;
     const res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -110,7 +112,7 @@ Format your output strictly as a JSON object:
       text: parsed.text || 'Understood.',
       translations: parsed.translations || { en: parsed.text },
       suggestedQuickReplies: parsed.suggestedQuickReplies || ['Thank you', 'Understood'],
-      model: 'gemini-2.0-flash'
+      model: this.modelName
     };
   }
 

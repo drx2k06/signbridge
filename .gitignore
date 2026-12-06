@@ -33,6 +33,9 @@ Desktop.ini
 *.blend1
 *.blend2
 
+# Vercel
+.vercel
+
 # Local Backups and Scratch Files
 backups/
 latest_user_request.txt

@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import http from 'http';
 import express from 'express';
 import cors from 'cors';
@@ -16,43 +17,115 @@ import { conversationalAgent } from './agent';
 import { speechService } from './speech';
 
 const app = express();
-app.use(cors());
+const allowedOrigins = process.env.CORS_ORIGIN
+  ? process.env.CORS_ORIGIN.split(',').map((o) => o.trim()).filter(Boolean)
+  : null;
+app.use(cors(allowedOrigins && allowedOrigins.length > 0 ? { origin: allowedOrigins } : undefined));
 app.use(express.json());
 
 const PORT = process.env.PORT || 4000;
 const server = http.createServer(app);
-const wss = new WebSocketServer({ server, path: '/ws' });
+const wss = new WebSocketServer({ noServer: true });
+
+server.on('upgrade', (request, socket, head) => {
+  try {
+    const host = request.headers.host || 'localhost';
+    const { pathname } = new URL(request.url || '/', `http://${host}`);
+    if (pathname === '/api/ws' || pathname === '/ws') {
+      wss.handleUpgrade(request, socket, head, (ws) => {
+        wss.emit('connection', ws, request);
+      });
+    } else {
+      socket.write('HTTP/1.1 404 Not Found\r\n\r\n');
+      socket.destroy();
+    }
+  } catch {
+    socket.destroy();
+  }
+});
 
 interface ClientConnection {
   ws: WebSocket;
   sessionId: string;
   clientId: string;
   role: 'isl_signer' | 'speech_speaker' | 'observer';
+  isAlive: boolean;
 }
 
 const activeClients = new Map<WebSocket, ClientConnection>();
+
+const heartbeatInterval = setInterval(() => {
+  for (const [ws, client] of activeClients.entries()) {
+    if (!client.isAlive) {
+      activeClients.delete(ws);
+      ws.terminate();
+      continue;
+    }
+    client.isAlive = false;
+    if (ws.readyState === WebSocket.OPEN) {
+      ws.ping();
+    }
+  }
+}, 25000);
+heartbeatInterval.unref();
+
+wss.on('close', () => {
+  clearInterval(heartbeatInterval);
+});
+
+function safeSend(ws: WebSocket, payload: string) {
+  if (ws.readyState === WebSocket.OPEN) {
+    try {
+      ws.send(payload);
+    } catch (err) {
+      console.error('WebSocket send error:', err);
+    }
+  }
+}
 
 function broadcast(sessionId: string, event: string, data: any, excludeWs?: WebSocket) {
   const payload = JSON.stringify({ event, data, timestamp: Date.now() });
   for (const [ws, client] of activeClients.entries()) {
     if (client.sessionId === sessionId && ws.readyState === WebSocket.OPEN && ws !== excludeWs) {
-      ws.send(payload);
+      safeSend(ws, payload);
     }
   }
 }
 
-wss.on('connection', (ws: WebSocket) => {
+wss.on('connection', (ws: WebSocket, req?: http.IncomingMessage) => {
+  let initialSessionId = 'main-room';
+  let initialRole: ClientConnection['role'] = 'observer';
+
+  if (req?.url) {
+    try {
+      const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+      const qSession = url.searchParams.get('sessionId');
+      const qRole = url.searchParams.get('role');
+      if (qSession) initialSessionId = qSession;
+      if (qRole === 'isl_signer' || qRole === 'speech_speaker' || qRole === 'observer') {
+        initialRole = qRole;
+      }
+    } catch {
+      // Ignore malformed query string
+    }
+  }
+
   let currentClient: ClientConnection = {
     ws,
-    sessionId: 'main-room',
+    sessionId: initialSessionId,
     clientId: 'client_' + Math.random().toString(36).substring(2, 9),
-    role: 'observer'
+    role: initialRole,
+    isAlive: true
   };
   activeClients.set(ws, currentClient);
 
+  ws.on('pong', () => {
+    currentClient.isAlive = true;
+  });
+
   // Send initial session state
   const session = sessionStore.getOrCreateSession(currentClient.sessionId);
-  ws.send(JSON.stringify({
+  safeSend(ws, JSON.stringify({
     event: 'session.state',
     data: {
       session,
@@ -268,6 +341,11 @@ wss.on('connection', (ws: WebSocket) => {
     }
   });
 
+  ws.on('error', (err) => {
+    console.error('WebSocket client error:', err);
+    activeClients.delete(ws);
+  });
+
   ws.on('close', () => {
     activeClients.delete(ws);
     sessionStore.removeParticipant(currentClient.sessionId, currentClient.clientId);
@@ -285,7 +363,16 @@ app.get('/api/health', (req, res) => {
     service: 'SignBridge2Vision Real-Time Gateway',
     timestamp: new Date().toISOString(),
     activeConnections: activeClients.size,
+    wsPaths: ['/api/ws', '/ws'],
+    environment: process.env.VERCEL ? 'vercel' : 'local',
     version: '1.0.0'
+  });
+});
+
+app.get('/api/ws', (req, res) => {
+  res.status(426).json({
+    error: 'Upgrade Required',
+    message: 'Connect via WebSocket (ws:// or wss://) to /api/ws'
   });
 });
 
@@ -309,8 +396,11 @@ app.get('/api/metrics', (req, res) => {
 
 server.listen(PORT, () => {
   console.log(`===================================================`);
-  console.log(`?? SignBridge2Vision Gateway running on port ${PORT}`);
-  console.log(`WebSocket endpoint: ws://localhost:${PORT}/ws`);
-  console.log(`Health check:       http://localhost:${PORT}/api/health`);
+  console.log(`SignBridge2Vision Gateway running on port ${PORT}`);
+  console.log(`WebSocket endpoints: ws://localhost:${PORT}/api/ws and /ws`);
+  console.log(`Health check:        http://localhost:${PORT}/api/health`);
   console.log(`===================================================`);
 });
+
+export { app, server, wss };
+export default server;
