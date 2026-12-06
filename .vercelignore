@@ -1,0 +1,34 @@
+# Dependencies & build artifacts (rebuilt on Vercel)
+node_modules
+**/node_modules
+.next
+**/.next
+out
+build
+dist
+**/dist
+*.tsbuildinfo
+**/*.tsbuildinfo
+
+# Local environment & git
+.git
+.env
+.env.local
+.env.*.local
+*.log
+
+# Offline ML datasets & training artifacts
+ml/data
+ml/datasets
+ml/models/sbv-gru-v1-asl
+backups
+benchmarks
+
+# Large Blender source/backup files (runtime uses .glb)
+*.blend
+*.blend1
+*.blend2
+
+# Local scratch files
+latest_user_request.txt
+request_10_prompt.md

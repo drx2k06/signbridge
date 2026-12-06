@@ -394,13 +394,14 @@ app.get('/api/metrics', (req, res) => {
   res.json(sessionStore.getLatencySummary());
 });
 
-server.listen(PORT, () => {
-  console.log(`===================================================`);
-  console.log(`SignBridge2Vision Gateway running on port ${PORT}`);
-  console.log(`WebSocket endpoints: ws://localhost:${PORT}/api/ws and /ws`);
-  console.log(`Health check:        http://localhost:${PORT}/api/health`);
-  console.log(`===================================================`);
-});
+if (!process.env.VERCEL) {
+  server.listen(PORT, () => {
+    console.log(`===================================================`);
+    console.log(`SignBridge2Vision Gateway running on port ${PORT}`);
+    console.log(`WebSocket endpoints: ws://localhost:${PORT}/api/ws and /ws`);
+    console.log(`Health check:        http://localhost:${PORT}/api/health`);
+    console.log(`===================================================`);
+  });
+}
 
-export { app, server, wss };
 export default server;
